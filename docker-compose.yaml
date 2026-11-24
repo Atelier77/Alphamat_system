@@ -63,6 +63,14 @@ services:
       REDIS_HOST: redis
       RABBITMQ_HOST: rabbitmq
 
+      SECRET_KEY: ${SECRET_KEY}
+      REFRESH_SECRET_KEY: ${REFRESH_SECRET_KEY}
+      S3_ENDPOINT: ${S3_ENDPOINT}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_SECRET_ACCESS: ${S3_SECRET_ACCESS}
+      S3_BUCKET: ${S3_BUCKET}
+      S3_SECURE: ${S3_SECURE}
+
   frontend:
     build: ./frontend
     ports:
