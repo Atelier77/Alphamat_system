@@ -1,39 +1,86 @@
-import os
-from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings
+from functools import lru_cache
 
 
 class Settings(BaseSettings):
-    APP_NAME: str = "AlphaMat"
-    APP_DEBUG: bool = False
+    POSTGRES_HOST: str
+    POSTGRES_PORT: int
+    POSTGRES_USER: str
+    POSTGRES_PASSWORD: str
+    DB_POOL_SIZE: str
+    DB_MAX_OVERFLOW: str
+    AUTH_DB: str
+    FORUM_DB: str
+    LESSONS_DB: str
+    ACHIEVEMENTS_DB: str
 
-    DATABASE_URL: str = Field(..., description="Строка подключения к PostgreSQL. docker_compose перезапишет поле через .env")
-    SESSION_TTL_SECONDS: int = 3600
+    MONGO_HOST: str
+    MONGO_PORT: int
+    MONGO_USER: str
+    MONGO_PASSWORD: str
+    MONGO_DB: str
 
-    DB_POOL_SIZE: int = 10
-    DB_MAX_OVERFLOW: int = 20
+    REDIS_HOST: str
+    REDIS_PORT: int
+    REDIS_DB: int
 
-    DB_POOL_TIMEOUT: int = 30.0
-    DB_POOL_RECYCLE: int = 3600
+    RABBITMQ_HOST: str
+    RABBITMQ_PORT: int
+    RABBITMQ_USER: str
+    RABBITMQ_PASS: str
 
-    RETRY_AFTER_POOL: int = 1
-    RETRY_AFTER_DB: int = 5 
+    JWT_SECRET: str
+    JWT_REFRESH_SECRET: str
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
     S3_ENDPOINT: str
+    S3_ACCESS_KEY: str
     S3_SECRET_KEY: str
-    S3_SECRET_ACCESS: str
     S3_BUCKET: str
-    S3_SECURE: str
+    S3_SECURE: bool = False
 
-    ATTACHMENT_MAX_BYTES: int = 10_485_760
-    ATTACHMENT_MAX_PIXELS: int = 40_000_000
+    GROK_API_KEY: str
+    GROK_API_URL: str
 
-    SECRET_KEY: str
-    REFRESH_SECRET_KEY: str
-    ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
-    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
-    model_config = SettingsConfigDict(env_file=".env", case_sensitive=False, extra="ignore")
+    SMTP_HOST: str
+    SMTP_PORT: int
+    SMTP_USER: str
+    SMTP_PASSWORD: str
+
+    RELAY_POLL_INTERVAL_SECONDS: int = 2
+    RELAY_MAX_ATTEMPTS: int = 5
+
+    def get_postgres_url(self, db_name: str) -> str:
+        return (
+            f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
+            f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{db_name}"
+        )
+
+    def get_mongo_url(self) -> str:
+        return (
+            f"mongodb://{self.MONGO_USER}:{self.MONGO_PASSWORD}"
+            f"@{self.MONGO_HOST}:{self.MONGO_PORT}/{self.MONGO_DB}"
+        )
+
+    def get_redis_url(self) -> str:
+        return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
+
+    def get_rabbitmq_url(self) -> str:
+        return (
+            f"amqp://{self.RABBITMQ_USER}:{self.RABBITMQ_PASS}"
+            f"@{self.RABBITMQ_HOST}:{self.RABBITMQ_PORT}/"
+        )
+
+    class Config:
+        env_file = ".env"
+        env_file_encoding = "utf-8"
 
 
-settings = Settings()
+@lru_cache()
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

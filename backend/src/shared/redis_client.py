@@ -26,3 +26,12 @@ async def close_redis():
 
 def get_redis() -> aioredis.Redis | None:
     return redis_client
+
+##############################################
+import redis.asyncio as redis
+from src.config import settings
+
+redis_client = redis.Redis.from_url(
+    settings.get_redis_url(),
+    decode_responses=True,
+)
