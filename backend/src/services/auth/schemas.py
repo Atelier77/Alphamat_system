@@ -9,7 +9,7 @@ class RegisterRequest(BaseModel):
     username: str = Field(..., pattern=r"^[a-z0-9_]{3,32}$")
     email: EmailStr
     display_name: str = Field(..., min_length=1, max_length=100)
-    password: str = Field(..., min_length=12, max_length=128)
+    password: str = Field(..., min_length=8, max_length=128)
     birth_date: datetime | None = None
 
     @field_validator("display_name")

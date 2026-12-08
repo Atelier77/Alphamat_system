@@ -3,6 +3,7 @@ from functools import lru_cache
 
 
 class Settings(BaseSettings):
+    BACKEND_PORT: str
     POSTGRES_HOST: str
     POSTGRES_PORT: int
     POSTGRES_INTERNAL_PORT: int
