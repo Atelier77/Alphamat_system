@@ -7,3 +7,4 @@ Dockerfile
 build
 dist
 .idea/
+requirements-test.txt

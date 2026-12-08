@@ -45,8 +45,8 @@ class Settings(BaseSettings):
     S3_BUCKET: str
     S3_SECURE: bool = False
 
-    GROK_API_KEY: str
-    GROK_API_URL: str
+    GROQ_API_KEY: str
+    GROQ_API_URL: str
 
     SMTP_HOST: str
     SMTP_PORT: int
