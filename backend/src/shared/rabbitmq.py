@@ -9,9 +9,23 @@ channel = None
 
 async def connect_rabbitmq():
     global connection, channel
-    connection = await aio_pika.connect_robust(settings.get_rabbitmq_url())
-    channel = await connection.channel()
-    await channel.set_qos(prefetch_count=10)
+    import asyncio
+    
+    max_retries = 15
+    for attempt in range(max_retries):
+        try:
+            connection = await aio_pika.connect_robust(settings.get_rabbitmq_url())
+            channel = await connection.channel()
+            await channel.set_qos(prefetch_count=3)
+            print("RabbitMQ connected successfully")
+            return
+        except Exception as e:
+            print(f"RabbitMQ attempt {attempt + 1}/{max_retries}: {e}")
+            if attempt < max_retries - 1:
+                await asyncio.sleep(2)
+            else:
+                print("RabbitMQ connection failed")
+                raise
 
 
 async def close_rabbitmq():

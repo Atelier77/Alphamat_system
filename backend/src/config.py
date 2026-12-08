@@ -5,10 +5,11 @@ from functools import lru_cache
 class Settings(BaseSettings):
     POSTGRES_HOST: str
     POSTGRES_PORT: int
+    POSTGRES_INTERNAL_PORT: int
     POSTGRES_USER: str
     POSTGRES_PASSWORD: str
-    DB_POOL_SIZE: str
-    DB_MAX_OVERFLOW: str
+    DB_POOL_SIZE: int
+    DB_MAX_OVERFLOW: int
     AUTH_DB: str
     FORUM_DB: str
     LESSONS_DB: str
@@ -55,13 +56,14 @@ class Settings(BaseSettings):
     def get_postgres_url(self, db_name: str) -> str:
         return (
             f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
-            f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{db_name}"
+            f"@{self.POSTGRES_HOST}:{self.POSTGRES_INTERNAL_PORT}/{db_name}"
         )
 
     def get_mongo_url(self) -> str:
         return (
             f"mongodb://{self.MONGO_USER}:{self.MONGO_PASSWORD}"
             f"@{self.MONGO_HOST}:{self.MONGO_PORT}/{self.MONGO_DB}"
+            f"?authSource=admin"
         )
 
     def get_redis_url(self) -> str:
