@@ -79,16 +79,17 @@ async def consume_achievement_events(message: aio_pika.IncomingMessage):
         logger.info(f"Processing achievement event (message_id={message_id})")
 
         try:
-            await mongo_db.inbox.insert_one(
-                {
+            await mongo_db.inbox.insert_one({
                 "message_id": message_id,
                 "event_type": "achievement.check",
-                "processed_at": datetime.now(timezone.utc)
-                }
-             )
+                "processed_at": datetime.now(timezone.utc),
+            })
         except Exception:
             logger.info(f"Duplicate message {message_id}, skipped")
             return
+
+        from src.services.achievements.models import AchievementDefinition
+        from src.shared.database import create_db_session
 
         engine, session_maker = create_db_session("achievements_db")
         async with session_maker() as db:
@@ -99,13 +100,14 @@ async def consume_achievement_events(message: aio_pika.IncomingMessage):
                 event_data,
             )
 
-            for achievement in unlocked:
+            for achievement_data in unlocked:
                 await publish_message(
                     "achievement.unlocked",
                     {
-                        "user_id": str(achievement.user_id),
-                        "achievement_id": str(achievement.achievement_id),
-                        "achievement_name": "Achievement",  # TODO: получить имя
+                        "user_id": str(event_data["user_id"]),
+                        "achievement_name": achievement_data["name"],
+                        "achievement_description": achievement_data["description"],
+                        "email": event_data.get("email"),
                     },
                 )
 

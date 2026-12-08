@@ -17,12 +17,15 @@ class Settings(BaseSettings):
 
     MONGO_HOST: str
     MONGO_PORT: int
+    MONGO_INTERNAL_PORT: int
     MONGO_USER: str
     MONGO_PASSWORD: str
     MONGO_DB: str
 
     REDIS_HOST: str
     REDIS_PORT: int
+    REDIS_INTERNAL_PORT: int
+    REDIS_PASSWORD: str | None
     REDIS_DB: int
 
     RABBITMQ_HOST: str
@@ -62,11 +65,13 @@ class Settings(BaseSettings):
     def get_mongo_url(self) -> str:
         return (
             f"mongodb://{self.MONGO_USER}:{self.MONGO_PASSWORD}"
-            f"@{self.MONGO_HOST}:{self.MONGO_PORT}/{self.MONGO_DB}"
+            f"@{self.MONGO_HOST}:{self.MONGO_INTERNAL_PORT}/{self.MONGO_DB}"
             f"?authSource=admin"
         )
 
     def get_redis_url(self) -> str:
+        if getattr(self, "REDIS_PASSWORD", None):
+            return f"redis://:{self.REDIS_PASSWORD}@{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
         return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
 
     def get_rabbitmq_url(self) -> str:

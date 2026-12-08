@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta, timezone
-from jose import jwt, JWTError
+from jose import jwt, JWTError, ExpiredSignatureError
 from src.config import settings
 
 
@@ -24,5 +24,15 @@ def decode_token(token: str, secret: str) -> dict | None:
         payload = jwt.decode(token, secret, algorithms=[settings.JWT_ALGORITHM])
         return payload
     except JWTError:
+        return None
+
+
+def decode_access_token(token: str) -> dict | None:
+    try:
+        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+        if payload.get("type") != "access":
+            return None
+        return payload
+    except (JWTError, ExpiredSignatureError):
         return None
     

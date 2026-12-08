@@ -1,50 +1,26 @@
 import json
-import httpx
+import logging
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.shared.outbox import Outbox
 from src.services.forum.models import Thread, Comment
 from src.services.forum.schemas import ThreadCreate
-from src.config import settings
+
+logger = logging.getLogger(__name__)
 
 
-async def classify_with_grok(description: str) -> tuple[str, str]:
-    prompt = f"""Классифицируй задачу по теме высшей математики (линейная алгебра, математический анализ, теория вероятностей, дифференциальные уравнения, дискретная математика) и дай краткое решение.
-
-Задача: {description}
-
-Ответь в формате JSON:
-{{"category": "...", "solution": "..."}}"""
-
-    async with httpx.AsyncClient() as client:
-        response = await client.post(
-            settings.GROK_API_URL,
-            headers={
-                "Authorization": f"Bearer {settings.GROK_API_KEY}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": "llama-3.3-70b-versatile",
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.3,
-            },
-            timeout=30.0,
+async def create_thread(db: AsyncSession, data: ThreadCreate, author_id: str, author_username: str, author_display_name: str) -> Thread:
+    try:
+        from src.services.ai_gateway.service import classify_and_solve
+        category, ai_solution = await classify_and_solve(data.description)
+    except Exception as e:
+        logger.warning(f"AI classification failed, using fallback: {e}")
+        category = "Высшая математика"
+        ai_solution = (
+            "Автоматическое решение временно недоступно. "
+            "Сообщество поможет вам разобраться с задачей."
         )
-        response.raise_for_status()
-        data = response.json()
-        content = data["choices"][0]["message"]["content"]
-        return "Высшая математика", content
-
-
-async def create_thread(
-    db: AsyncSession,
-    data: ThreadCreate,
-    author_id: str,
-    author_username: str,
-    author_display_name: str,
-) -> Thread:
-    category, ai_solution = await classify_with_grok(data.description)
 
     thread = Thread(
         title=data.title,
@@ -74,6 +50,7 @@ async def create_thread(
         "title": thread.title,
         "category": thread.category,
         "author_id": str(thread.author_id),
+        "author_username": author_username,
     }
     outbox_event = Outbox(
         event_type="thread.created",
@@ -88,17 +65,59 @@ async def create_thread(
 
 async def get_threads(db: AsyncSession, page: int = 1, limit: int = 20) -> dict:
     offset = (page - 1) * limit
-    result = await db.execute(
-        select(Thread).order_by(Thread.created_at.desc()).offset(offset).limit(limit)
+    
+    threads_result = await db.execute(
+        select(Thread)
+        .order_by(Thread.created_at.desc())
+        .offset(offset)
+        .limit(limit)
     )
-    threads = result.scalars().all()
+    threads = threads_result.scalars().all()
 
     count_result = await db.execute(select(func.count(Thread.id)))
-    total = count_result.scalar()
+    total = count_result.scalar() or 0
 
     return {
         "threads": threads,
         "total": total,
         "page": page,
-        "pages": (total + limit - 1) // limit,
+        "pages": max(1, (total + limit - 1) // limit),
     }
+
+
+async def get_thread_by_id(db: AsyncSession, thread_id) -> Thread | None:
+    result = await db.execute(select(Thread).where(Thread.id == thread_id))
+    return result.scalar_one_or_none()
+
+
+async def get_thread_comments(db: AsyncSession, thread_id, page: int = 1, limit: int = 50) -> list[Comment]:
+    offset = (page - 1) * limit
+    result = await db.execute(
+        select(Comment)
+        .where(Comment.thread_id == thread_id)
+        .order_by(Comment.created_at.asc())
+        .offset(offset)
+        .limit(limit)
+    )
+    return result.scalars().all()
+
+
+async def add_comment(db: AsyncSession, thread_id, author_id, author_username: str, content: str) -> Comment:
+    thread = await get_thread_by_id(db, thread_id)
+    if not thread:
+        raise ValueError("Thread not found")
+
+    comment = Comment(
+        content=content,
+        is_ai_generated=False,
+        thread_id=thread_id,
+        author_id=author_id,
+        author_username=author_username,
+    )
+    db.add(comment)
+
+    thread.comments_count += 1
+    await db.flush()
+    await db.refresh(comment)
+
+    return comment

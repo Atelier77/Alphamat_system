@@ -1,10 +1,44 @@
 import json
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 from datetime import datetime, timezone
 
 from src.shared.outbox import Outbox
-from src.services.lessons.models import Lesson, UserLessonProgress
+from src.services.lessons.models import (
+    Course, Topic, Lesson, UserLessonProgress,
+)
+from src.services.lessons.schemas import CourseCreate, LessonCreate, TopicCreate
+from src.services.ai_gateway.service import generate_exercise, verify_solution
+
+
+async def create_course(db: AsyncSession, data: CourseCreate) -> Course:
+    course = Course(
+        title=data.title,
+        description=data.description,
+        category=data.category,
+    )
+    db.add(course)
+    await db.flush()
+    return course
+
+
+async def list_courses(db: AsyncSession, category: str | None = None) -> list[Course]:
+    query = select(Course)
+    if category:
+        query = query.where(Course.category == category)
+    query = query.order_by(Course.created_at.desc())
+    result = await db.execute(query)
+    return result.scalars().all()
+
+
+async def get_course(db: AsyncSession, course_id: str) -> Course | None:
+    result = await db.execute(
+        select(Course)
+        .options(selectinload(Course.topics).selectinload(Topic.lessons))
+        .where(Course.id == course_id)
+    )
+    return result.scalar_one_or_none()
 
 
 async def get_lesson(db: AsyncSession, lesson_id: str) -> Lesson | None:
@@ -12,9 +46,7 @@ async def get_lesson(db: AsyncSession, lesson_id: str) -> Lesson | None:
     return result.scalar_one_or_none()
 
 
-async def complete_lesson(
-    db: AsyncSession, user_id: str, lesson_id: str
-) -> UserLessonProgress:
+async def complete_lesson(db: AsyncSession, user_id: str, lesson_id: str) -> UserLessonProgress:
     result = await db.execute(
         select(UserLessonProgress).where(
             UserLessonProgress.user_id == user_id,
@@ -51,3 +83,35 @@ async def complete_lesson(
     db.add(outbox_event)
 
     return progress
+
+
+async def get_progress(db: AsyncSession, user_id: str, lesson_id: str) -> UserLessonProgress | None:
+    result = await db.execute(
+        select(UserLessonProgress).where(
+            UserLessonProgress.user_id == user_id,
+            UserLessonProgress.lesson_id == lesson_id,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def generate_exercise(theory: str, difficulty: str) -> str:
+    return await generate_exercise(theory, difficulty)
+
+
+async def verify_solution(exercise: str, user_solution: str) -> dict:
+    result = await verify_solution(exercise, user_solution)
+    try:
+        import json
+        if isinstance(result, str):
+            result = json.loads(result)
+        return {
+            "is_correct": result.get("is_correct", False),
+            "feedback": result.get("feedback", "No feedback"),
+        }
+    except Exception:
+        return {
+            "is_correct": False,
+            "feedback": "Failed to parse AI response",
+        }
+    
