@@ -31,7 +31,7 @@ class Comment(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     is_ai_generated: Mapped[bool] = mapped_column(Boolean, default=False)
 
-    thread_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("threads.id"), nullable=False, index=True)
+    thread_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("threads.id", ondelete="CASCADE"), nullable=False, index=True)
     author_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     author_username: Mapped[str] = mapped_column(String(32), nullable=False)
 

@@ -108,6 +108,29 @@ def mock_rabbitmq_publish():
         yield mock
 
 
+# @pytest_asyncio.fixture
+# async def db_session() -> AsyncGenerator[AsyncSession, None]:
+#     engine = create_async_engine(
+#         f"postgresql+asyncpg://{settings.POSTGRES_USER}:{settings.POSTGRES_PASSWORD}"
+#         f"@localhost:{settings.POSTGRES_INTERNAL_PORT}/{settings.AUTH_DB}",
+#         echo=False,
+#     )
+
+#     async with engine.begin() as conn:
+#         await conn.run_sync(Base.metadata.create_all)
+
+#     async with engine.connect() as connection:
+#         trans = await connection.begin()
+#         session = AsyncSession(bind=connection, expire_on_commit=False)
+#         try:
+#             yield session
+#         finally:
+#             await session.close()
+#             await trans.rollback()
+#             await connection.close()
+    
+#     await engine.dispose()
+
 @pytest_asyncio.fixture
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
     engine = create_async_engine(
@@ -116,8 +139,14 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
         echo=False,
     )
 
+    from src.services.auth.models import User
+    from src.shared.outbox import Outbox
+    
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(
+            Base.metadata.create_all,
+            tables=[User.__table__, Outbox.__table__]
+        )
 
     async with engine.connect() as connection:
         trans = await connection.begin()

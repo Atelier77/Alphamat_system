@@ -3,7 +3,7 @@ from uuid import UUID
 
 from src.shared.database import create_db_session
 from src.shared.deps import get_current_user_factory
-from src.services.forum.schemas import (ThreadCreate, ThreadOut, CommentOut, CommentCreate)
+from src.services.forum.schemas import (ThreadCreate, ThreadOut, CommentOut, CommentCreate, ThreadListResponse)
 from src.services.forum import service
 from src.services.auth.models import User
 from src.services.auth.router import session_maker as auth_session_maker
@@ -34,8 +34,8 @@ async def create_thread(data: ThreadCreate, current_user: User = Depends(get_cur
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/threads", response_model=dict)
-async def list_threads( page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100)):
+@router.get("/threads", response_model=ThreadListResponse)
+async def list_threads(page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100)):
     async with session_maker() as db:
         return await service.get_threads(db, page, limit)
 

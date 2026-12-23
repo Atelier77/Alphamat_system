@@ -72,8 +72,8 @@ class Settings(BaseSettings):
 
     def get_redis_url(self) -> str:
         if getattr(self, "REDIS_PASSWORD", None):
-            return f"redis://:{self.REDIS_PASSWORD}@{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
-        return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
+            return f"redis://:{self.REDIS_PASSWORD}@{self.REDIS_HOST}:{self.REDIS_INTERNAL_PORT}/{self.REDIS_DB}"
+        return f"redis://{self.REDIS_HOST}:{self.REDIS_INTERNAL_PORT}/{self.REDIS_DB}"
 
     def get_rabbitmq_url(self) -> str:
         return (

@@ -35,7 +35,7 @@ async def register_user(db: AsyncSession, data: RegisterRequest) -> dict:
     db.add(user)
     await db.flush()
 
-    code = str(random.randint(100000, 999999))
+    code = f"{random.randint(0, 999999):06d}"
     await redis_client.setex(f"verify_code:{data.email}", 600, code)
 
     event_payload = {

@@ -2,7 +2,12 @@ import { GraduationCap } from "lucide-react";
 import { useAuthStore } from "../store/authStore";
 
 export default function Header() {
-  const { user, openModal, logout } = useAuthStore();
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const user = useAuthStore((s) => s.user);
+  const openModal = useAuthStore((s) => s.openModal);
+  const logout = useAuthStore((s) => s.logout);
+
+  const displayName = user?.display_name || user?.username;
 
   return (
     <header className="fixed top-0 left-0 right-0 z-40 border-b border-slate-200 bg-white/80 backdrop-blur-md">
@@ -14,10 +19,10 @@ export default function Header() {
           <span className="text-lg font-bold tracking-tight">AlphaMat</span>
         </div>
 
-        {user ? (
+        {accessToken ? (
           <div className="flex items-center gap-3">
-            <span className="hidden text-sm text-slate-600 sm:block">
-              {user.display_name || user.username}
+            <span className="text-sm font-medium text-slate-700">
+              {displayName || "Пользователь"}
             </span>
             <button
               onClick={logout}

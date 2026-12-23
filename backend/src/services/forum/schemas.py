@@ -39,4 +39,10 @@ class CommentOut(BaseModel):
     is_ai_generated: bool
     author_username: str
     created_at: datetime
+
+class ThreadListResponse(BaseModel):
+    threads: list[ThreadOut]
+    total: int
+    page: int
+    pages: int
     
