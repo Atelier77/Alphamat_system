@@ -5,6 +5,8 @@ from src.shared.database import create_db_session
 from src.shared.deps import get_current_user_factory
 from src.services.lessons.schemas import (LessonOut, LessonProgressOut, CourseCreate, CourseOut, TopicCreate, TopicOut, LessonCreate, ExerciseRequest, ExerciseResponse, VerifySolutionRequest, VerifySolutionResponse)
 from src.services.lessons import service
+from src.services.auth import router as auth_router_module
+
 
 engine, session_maker = create_db_session("lessons_db")
 
@@ -12,7 +14,7 @@ engine, session_maker = create_db_session("lessons_db")
 from src.services.auth.models import User
 from src.services.auth.router import session_maker as auth_session_maker
 
-get_current_user = get_current_user_factory(User, auth_session_maker)
+get_current_user = get_current_user_factory(User, auth_router_module)
 
 router = APIRouter(prefix="/api/lessons", tags=["Lessons"])
 

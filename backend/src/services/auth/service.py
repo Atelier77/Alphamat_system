@@ -4,7 +4,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-
+import random
 from src.shared.redis_client import redis_client
 from src.shared.outbox import Outbox
 from src.shared.jwt_utils import create_access_token, create_refresh_token
@@ -35,7 +35,7 @@ async def register_user(db: AsyncSession, data: RegisterRequest) -> dict:
     db.add(user)
     await db.flush()
 
-    code = secrets.token_hex(3).upper()
+    code = str(random.randint(100000, 999999))
     await redis_client.setex(f"verify_code:{data.email}", 600, code)
 
     event_payload = {

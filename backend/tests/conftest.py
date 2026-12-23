@@ -29,17 +29,69 @@ from src.shared.database import Base
 
 @pytest.fixture(autouse=True)
 def mock_ollama():
-    with patch("src.services.ai_gateway.service._call_ollama", new_callable=AsyncMock) as mock:
-        async def fake_call(prompt: str, temperature: float = 0.3) -> str:
-            if "Классифицируй" in prompt:
+    import src.services.ai_gateway.service as ai_service
+    
+    async def fake_call(prompt: str, temperature: float = 0.3) -> str:
+        prompt_lower = prompt.lower()
+        
+        if "задача:" in prompt_lower:
+            task_part = prompt_lower.split("задача:", 1)[1]
+        else:
+            task_part = prompt_lower
+        
+        if "классифицируй" in prompt_lower:
+            if any(w in task_part for w in ["матриц", "определитель", "вектор", "ранг"]):
                 return '{"category": "Линейная алгебра", "solution": "Используйте разложение по строке."}'
-            if "Сгенерируй" in prompt:
-                return "Вычислите определитель матрицы 2x2."
-            if "Проверь решение" in prompt:
-                return '{"is_correct": true, "feedback": "Верно!"}'
-            return "Mock AI response"
-        mock.side_effect = fake_call
-        yield mock
+            elif any(w in task_part for w in ["интеграл", "производн", "предел", "ряд"]):
+                return '{"category": "Математический анализ", "solution": "Примените правила дифференцирования."}'
+            elif any(w in task_part for w in ["вероятност", "вероятность", "случайн", "матожидан"]):
+                return '{"category": "Теория вероятностей", "solution": "Используйте формулу Байеса."}'
+            elif any(w in task_part for w in ["дифференциальн", "уравнен", "коши"]):
+                return '{"category": "Дифференциальные уравнения", "solution": "Метод вариации постоянных."}'
+            else:
+                return '{"category": "Высшая математика", "solution": "Стандартное решение."}'
+        
+        if "сгенерируй" in prompt_lower or "задание" in prompt_lower:
+            return "Вычислите определитель матрицы 2x2."
+        
+        if "проверь" in prompt_lower or "решени" in prompt_lower:
+            return '{"is_correct": true, "feedback": "Верно!"}'
+        
+        return "Mock AI response"
+    
+    with patch.object(ai_service, "_call_ollama", new_callable=AsyncMock, side_effect=fake_call):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def mock_redis():
+    import src.services.auth.service as auth_service
+    import src.services.ai_gateway.service as ai_service
+    
+    mock_client = AsyncMock()
+    mock_client.setex = AsyncMock()
+    mock_client.set = AsyncMock()
+    mock_client.delete = AsyncMock()
+    
+    async def fake_get(key: str):
+        if key.startswith("verify_code:"):
+            return "123456"
+        return None
+    
+    mock_client.get = fake_get
+    
+    patches = [
+        patch.object(auth_service, "redis_client", mock_client),
+        patch.object(ai_service, "redis_client", mock_client),
+    ]
+    
+    for p in patches:
+        p.start()
+    
+    yield mock_client
+    
+    for p in patches:
+        p.stop()
 
 
 @pytest.fixture(autouse=True)
@@ -56,20 +108,6 @@ def mock_rabbitmq_publish():
         yield mock
 
 
-@pytest.fixture(autouse=True)
-def mock_redis():
-    import src.shared.redis_client as redis_module
-    
-    mock_client = AsyncMock()
-    mock_client.setex = AsyncMock()
-    mock_client.get = AsyncMock(return_value="123456")
-    mock_client.delete = AsyncMock()
-    mock_client.set = AsyncMock()
-    
-    with patch.object(redis_module, "redis_client", mock_client):
-        yield mock_client
-
-
 @pytest_asyncio.fixture
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
     engine = create_async_engine(
@@ -82,16 +120,14 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
         await conn.run_sync(Base.metadata.create_all)
 
     async with engine.connect() as connection:
-        transaction = await connection.begin()
-        
-        session_maker = async_sessionmaker(
-            bind=connection, class_=AsyncSession, expire_on_commit=False
-        )
-        
-        async with session_maker() as session:
+        trans = await connection.begin()
+        session = AsyncSession(bind=connection, expire_on_commit=False)
+        try:
             yield session
-        
-        await transaction.rollback()
+        finally:
+            await session.close()
+            await trans.rollback()
+            await connection.close()
     
     await engine.dispose()
 

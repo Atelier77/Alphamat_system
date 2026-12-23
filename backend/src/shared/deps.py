@@ -8,7 +8,7 @@ from src.shared.jwt_utils import decode_access_token
 security = HTTPBearer()
 
 
-def get_current_user_factory(user_model, session_maker):
+def get_current_user_factory(user_model, module, attr_name="session_maker"):
     async def get_current_user(
         credentials: HTTPAuthorizationCredentials = Depends(security),
     ):
@@ -29,6 +29,7 @@ def get_current_user_factory(user_model, session_maker):
                 detail="Invalid token payload",
             )
 
+        session_maker = getattr(module, attr_name)
         async with session_maker() as db:
             result = await db.execute(
                 select(user_model).where(user_model.id == user_id)

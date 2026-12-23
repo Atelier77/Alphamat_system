@@ -7,9 +7,11 @@ from src.services.forum.schemas import (ThreadCreate, ThreadOut, CommentOut, Com
 from src.services.forum import service
 from src.services.auth.models import User
 from src.services.auth.router import session_maker as auth_session_maker
+from src.services.auth import router as auth_router_module
+
 
 engine, session_maker = create_db_session("forum_db")
-get_current_user = get_current_user_factory(User, auth_session_maker)
+get_current_user = get_current_user_factory(User, auth_router_module)
 
 router = APIRouter(prefix="/api/forum", tags=["Forum"])
 
@@ -25,8 +27,8 @@ async def create_thread(data: ThreadCreate, current_user: User = Depends(get_cur
                 author_username=current_user.username,
                 author_display_name=current_user.display_name,
             )
-            await db.commit()
             await db.refresh(thread)
+            await db.commit()
             return thread
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

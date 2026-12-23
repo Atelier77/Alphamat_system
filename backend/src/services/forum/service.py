@@ -6,14 +6,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.shared.outbox import Outbox
 from src.services.forum.models import Thread, Comment
 from src.services.forum.schemas import ThreadCreate
+from src.services.ai_gateway.service import classify_and_solve
+
 
 logger = logging.getLogger(__name__)
 
 
 async def create_thread(db: AsyncSession, data: ThreadCreate, author_id: str, author_username: str, author_display_name: str) -> Thread:
     try:
-        from src.services.ai_gateway.service import classify_and_solve
         category, ai_solution = await classify_and_solve(data.description)
+
     except Exception as e:
         logger.warning(f"AI classification failed, using fallback: {e}")
         category = "Высшая математика"
@@ -32,6 +34,7 @@ async def create_thread(db: AsyncSession, data: ThreadCreate, author_id: str, au
     )
     db.add(thread)
     await db.flush()
+    await db.refresh(thread)
 
     ai_comment = Comment(
         content=ai_solution,

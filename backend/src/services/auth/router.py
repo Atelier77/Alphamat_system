@@ -7,11 +7,12 @@ from src.services.auth.schemas import (RegisterRequest, LoginRequest, VerifyCode
 from src.services.auth.models import User
 from src.services.auth import service
 from src.config import settings
+import sys
 
 
 engine, session_maker = create_db_session("auth_db")
 
-get_current_user = get_current_user_factory(User, session_maker)
+get_current_user = get_current_user_factory(User, sys.modules[__name__])
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
 

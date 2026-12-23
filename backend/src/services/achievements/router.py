@@ -8,10 +8,12 @@ from src.services.achievements.models import UserAchievement, AchievementDefinit
 from src.services.auth.models import User
 from src.services.auth.router import session_maker as auth_session_maker
 from sqlalchemy import select
+from src.services.auth import router as auth_router_module
+
 
 engine, session_maker = create_db_session("achievements_db")
 
-get_current_user = get_current_user_factory(User, auth_session_maker)
+get_current_user = get_current_user_factory(User, auth_router_module)
 
 router = APIRouter(prefix="/api/achievements", tags=["Achievements"])
 
@@ -21,7 +23,7 @@ async def get_my_achievements(current_user: User = Depends(get_current_user)):
     async with session_maker() as db:
         result = await db.execute(
             select(UserAchievement)
-            .join(AchievementDefinition)
+            .join(AchievementDefinition, UserAchievement.achievement_id == AchievementDefinition.id)
             .where(UserAchievement.user_id == current_user.id)
             .order_by(UserAchievement.unlocked_at.desc())
         )
