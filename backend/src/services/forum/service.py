@@ -41,7 +41,7 @@ async def create_thread(db: AsyncSession, data: ThreadCreate, author_id: str, au
         is_ai_generated=True,
         thread_id=thread.id,
         author_id="00000000-0000-0000-0000-000000000000",
-        author_username="grok_ai",
+        author_username="llama3.2_ai",
     )
     db.add(ai_comment)
 

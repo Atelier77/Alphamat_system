@@ -2,13 +2,17 @@ import { useEffect, useState } from "react";
 import { MessageSquare, Plus, Loader2 } from "lucide-react";
 import { api } from "../api/client";
 import { useAuthStore } from "../store/authStore";
+import ThreadCard from "../components/ThreadCard";
+import ThreadDetail from "../components/ThreadDetail";
 
 export default function ForumPage() {
   const [threads, setThreads] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const { openModal } = useAuthStore();
+  const [selectedThread, setSelectedThread] = useState(null);
+
+  const openModal = useAuthStore((s) => s.openModal);
 
   useEffect(() => {
     loadThreads();
@@ -18,7 +22,7 @@ export default function ForumPage() {
     try {
       const res = await api.get("/forum/threads?page=1&limit=20");
       setThreads(res.data.threads || []);
-    } catch (err) {
+    } catch {
       setError("Не удалось загрузить треды");
     } finally {
       setLoading(false);
@@ -30,6 +34,22 @@ export default function ForumPage() {
     setIsModalOpen(false);
   };
 
+  if (selectedThread) {
+    return (
+      <ThreadDetail
+        thread={selectedThread}
+        onBack={() => setSelectedThread(null)}
+        onCommentAdded={(threadId) => {
+          setThreads((prev) =>
+            prev.map((t) =>
+              t.id === threadId ? { ...t, comments_count: t.comments_count + 1 } : t
+            )
+          );
+        }}
+      />
+    );
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -40,7 +60,6 @@ export default function ForumPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold">Форум</h1>
@@ -80,7 +99,11 @@ export default function ForumPage() {
       ) : (
         <div className="space-y-3">
           {threads.map((thread) => (
-            <ThreadCard key={thread.id} thread={thread} />
+            <ThreadCard
+              key={thread.id}
+              thread={thread}
+              onSelect={setSelectedThread}
+            />
           ))}
         </div>
       )}
@@ -95,43 +118,6 @@ export default function ForumPage() {
   );
 }
 
-function ThreadCard({ thread }) {
-  const categoryColors = {
-    "Линейная алгебра": "bg-blue-100 text-blue-700",
-    "Математический анализ": "bg-purple-100 text-purple-700",
-    "Теория вероятностей": "bg-green-100 text-green-700",
-    "Дифференциальные уравнения": "bg-orange-100 text-orange-700",
-    "Дискретная математика": "bg-pink-100 text-pink-700",
-  };
-
-  const colorClass = categoryColors[thread.category] || "bg-slate-100 text-slate-700";
-
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:shadow-md">
-      <div className="mb-2 flex items-start justify-between gap-3">
-        <h3 className="text-base font-semibold leading-tight">{thread.title}</h3>
-        {thread.category && (
-          <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${colorClass}`}>
-            {thread.category}
-          </span>
-        )}
-      </div>
-      <p className="mb-3 line-clamp-2 text-sm text-slate-600">
-        {thread.description}
-      </p>
-      <div className="flex items-center justify-between text-xs text-slate-500">
-        <span>
-          Автор: <span className="font-medium">{thread.author_username}</span>
-        </span>
-        <span className="flex items-center gap-1">
-          <MessageSquare size={12} />
-          {thread.comments_count}
-        </span>
-      </div>
-    </div>
-  );
-}
-
 function CreateThreadModal({ onClose, onSuccess }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -142,7 +128,6 @@ function CreateThreadModal({ onClose, onSuccess }) {
     e.preventDefault();
     setError("");
     setLoading(true);
-
     try {
       const res = await api.post("/forum/threads", { title, description });
       onSuccess(res.data);
