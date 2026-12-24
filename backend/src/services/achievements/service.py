@@ -1,108 +1,87 @@
 import json
+from uuid import UUID
+from datetime import datetime, timezone
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
-from datetime import datetime, timezone
 
+from src.shared.database import create_db_session
 from src.services.achievements.models import AchievementDefinition, UserAchievement
-from src.services.lessons.models import UserLessonProgress
+
+_achievements_engine, _achievements_session_maker = create_db_session("achievements_db")
 
 
 ACHIEVEMENT_TRIGGERS = {
-    "lesson.completed": {
-        "count_5": {
-            "name": "Первые шаги",
-            "description": "Пройдите 5 уроков",
-            "count": 5,
-        },
-        "count_10": {
-            "name": "Ученик",
-            "description": "Пройдите 10 уроков",
-            "count": 10,
-        },
-        "count_50": {
-            "name": "Знаток",
-            "description": "Пройдите 50 уроков",
-            "count": 50,
-        },
-    },
-    "thread.created": {
-        "count_1": {
-            "name": "Первый вопрос",
-            "description": "Создайте первый тред на форуме",
-            "count": 1,
-        },
-        "count_10": {
-            "name": "Активный участник",
-            "description": "Создайте 10 тредов",
-            "count": 10,
-        },
-    },
+    "lesson_completed": [
+        {"name": "Первые шаги", "description": "Завершите первый урок", "count": 1},
+        {"name": "Усердный ученик", "description": "Завершите 5 уроков", "count": 5},
+        {"name": "Математик", "description": "Завершите 10 уроков", "count": 10},
+    ],
+    "thread_created": [
+        {"name": "Первый вопрос", "description": "Создайте первый тред на форуме", "count": 1},
+        {"name": "Активный участник", "description": "Создайте 10 тредов", "count": 10},
+    ],
+    "comment_posted": [
+        {"name": "Первый комментарий", "description": "Оставьте первый комментарий", "count": 1},
+        {"name": "Дискуссант", "description": "Оставьте 10 комментариев", "count": 10},
+    ],
+    "exercise_solved": [
+        {"name": "AI-решатель", "description": "Решите 5 AI-заданий", "count": 5},
+        {"name": "Мастер задач", "description": "Решите 20 AI-заданий", "count": 20},
+    ],
 }
 
 
-async def check_and_unlock(db: AsyncSession, user_id: str, event_type: str, event_payload: dict) -> list[UserAchievement]:
-   
+async def check_and_unlock(user_id: str, event_type: str, current_count: int) -> list[dict]:
     unlocked = []
+    triggers = ACHIEVEMENT_TRIGGERS.get(event_type, [])
     
-    triggers = ACHIEVEMENT_TRIGGERS.get(event_type, {})
-    
-    for trigger_key, trigger_data in triggers.items():
-        existing = await db.execute(
-            select(UserAchievement).join(AchievementDefinition).where(
-                UserAchievement.user_id == user_id,
-                AchievementDefinition.name == trigger_data["name"],
+    async with _achievements_session_maker() as db:
+        for trigger in triggers:
+            if current_count < trigger["count"]:
+                continue
+            
+            existing = await db.execute(
+                select(UserAchievement).join(AchievementDefinition).where(
+                    UserAchievement.user_id == UUID(user_id),
+                    AchievementDefinition.name == trigger["name"],
+                )
             )
-        )
-        if existing.scalar_one_or_none():
-            continue
-
-        count = await _get_event_count(db, user_id, event_type)
-        
-        if count >= trigger_data["count"]:
-            definition = await _get_or_create_definition(db, trigger_data["name"], trigger_data["description"], event_type)
+            if existing.scalar_one_or_none():
+                continue
+            
+            definition = await _get_or_create_definition(db, trigger)
             
             achievement = UserAchievement(
-                user_id=user_id,
+                user_id=UUID(user_id),
                 achievement_id=definition.id,
+                unlocked_at=datetime.now(timezone.utc),
             )
             db.add(achievement)
             unlocked.append({
-                "achievement": achievement,
-                "name": trigger_data["name"],
-                "description": trigger_data["description"],
+                "id": str(definition.id),
+                "name": trigger["name"],
+                "description": trigger["description"],
+                "icon_url": definition.icon_url or "🏆",
             })
-
-    if unlocked:
-        await db.flush()
+        
+        if unlocked:
+            await db.commit()
     
     return unlocked
 
 
-async def _get_event_count(db: AsyncSession, user_id: str, event_type: str) -> int:
-    if event_type == "lesson.completed":
-        result = await db.execute(
-            select(func.count()).select_from(UserLessonProgress).where(
-                UserLessonProgress.user_id == user_id,
-                UserLessonProgress.is_completed == True,
-            )
-        )
-        return result.scalar() or 0
-    
-    return 0
-
-
-async def _get_or_create_definition(db: AsyncSession, name: str, description: str, trigger_event: str) -> AchievementDefinition:
+async def _get_or_create_definition(db: AsyncSession, trigger: dict) -> AchievementDefinition:
     result = await db.execute(
-        select(AchievementDefinition).where(AchievementDefinition.name == name)
+        select(AchievementDefinition).where(AchievementDefinition.name == trigger["name"])
     )
     definition = result.scalar_one_or_none()
     
     if not definition:
         definition = AchievementDefinition(
-            name=name,
-            description=description,
-            trigger_event=trigger_event,
-            trigger_count=1,
+            name=trigger["name"],
+            description=trigger["description"],
+            trigger_event="lesson_completed",
+            trigger_count=trigger["count"],
         )
         db.add(definition)
         await db.flush()

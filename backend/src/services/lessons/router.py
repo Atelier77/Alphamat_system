@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from uuid import UUID
 from typing import Optional
+from pydantic import BaseModel
 from src.shared.database import create_db_session
 from src.shared.deps import get_current_user_factory
-from src.services.lessons.schemas import (LessonOut, LessonProgressOut, CourseCreate, CourseOut, TopicCreate, TopicOut, LessonCreate, ExerciseRequest, ExerciseResponse, VerifySolutionRequest, VerifySolutionResponse)
+from src.services.lessons.schemas import (LessonOut, LessonProgressOut, CourseCreate, CourseOut, TopicCreate, TopicOut, LessonCreate, ExerciseRequest, ExerciseResponse, VerifySolutionRequest, VerifySolutionResponse, CompleteLessonResponse)
 from src.services.lessons import service
 from src.services.auth import router as auth_router_module
 
@@ -60,12 +61,12 @@ async def get_lesson(lesson_id: UUID):
         return lesson
 
 
-@router.post("/{lesson_id}/complete", response_model=LessonProgressOut)
+@router.post("/{lesson_id}/complete", response_model=CompleteLessonResponse)
 async def complete_lesson(lesson_id: UUID, current_user: User = Depends(get_current_user)):
     async with session_maker() as db:
-        progress = await service.complete_lesson(db, str(current_user.id), str(lesson_id))
+        progress, granted = await service.complete_lesson(db, str(current_user.id), str(lesson_id))
         await db.commit()
-        return progress
+        return {"progress": progress, "granted_achievements": granted}
 
 
 @router.get("/progress/{lesson_id}", response_model=LessonProgressOut)

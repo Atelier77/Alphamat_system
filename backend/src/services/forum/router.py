@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from uuid import UUID
+from pydantic import BaseModel
 
 from src.shared.database import create_db_session
 from src.shared.deps import get_current_user_factory
-from src.services.forum.schemas import (ThreadCreate, ThreadOut, CommentOut, CommentCreate, ThreadListResponse)
+from src.services.forum.schemas import (ThreadCreate, ThreadOut, CommentOut, CommentCreate, ThreadListResponse, ThreadResponse, CommentResponse)
 from src.services.forum import service
 from src.services.auth.models import User
 from src.services.auth.router import session_maker as auth_session_maker
@@ -16,20 +17,20 @@ get_current_user = get_current_user_factory(User, auth_router_module)
 router = APIRouter(prefix="/api/forum", tags=["Forum"])
 
 
-@router.post("/threads", response_model=ThreadOut, status_code=201)
+@router.post("/threads", response_model=ThreadResponse, status_code=201)
 async def create_thread(data: ThreadCreate, current_user: User = Depends(get_current_user)):
     try:
         async with session_maker() as db:
-            thread = await service.create_thread(
+            thread, granted = await service.create_thread(
                 db, 
                 data,
                 author_id=str(current_user.id),
                 author_username=current_user.username,
                 author_display_name=current_user.display_name,
             )
-            await db.refresh(thread)
             await db.commit()
-            return thread
+            await db.refresh(thread)
+            return {"thread": thread, "granted_achievements": granted}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -55,11 +56,11 @@ async def get_thread_comments(thread_id: UUID, page: int = Query(1, ge=1), limit
         return await service.get_thread_comments(db, thread_id, page, limit)
 
 
-@router.post("/threads/{thread_id}/comments", response_model=CommentOut, status_code=201)
+@router.post("/threads/{thread_id}/comments", response_model=CommentResponse, status_code=201)
 async def add_comment(thread_id: UUID, data: CommentCreate, current_user: User = Depends(get_current_user)):
     try:
         async with session_maker() as db:
-            comment = await service.add_comment(
+            comment, granted = await service.add_comment(
                 db,
                 thread_id=thread_id,
                 author_id=current_user.id,
@@ -67,7 +68,7 @@ async def add_comment(thread_id: UUID, data: CommentCreate, current_user: User =
                 content=data.content,
             )
             await db.commit()
-            return comment
+            return {"comment": comment, "granted_achievements": granted}
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
     

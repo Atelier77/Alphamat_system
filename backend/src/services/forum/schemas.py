@@ -45,4 +45,12 @@ class ThreadListResponse(BaseModel):
     total: int
     page: int
     pages: int
+
+class ThreadResponse(BaseModel):
+    thread: ThreadOut
+    granted_achievements: list[dict] = []
+
+class CommentResponse(BaseModel):
+    comment: CommentOut
+    granted_achievements: list[dict] = []
     

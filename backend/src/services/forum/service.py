@@ -2,11 +2,11 @@ import json
 import logging
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
-
 from src.shared.outbox import Outbox
 from src.services.forum.models import Thread, Comment
 from src.services.forum.schemas import ThreadCreate
 from src.services.ai_gateway.service import classify_and_solve
+from src.services.achievements.service import check_and_unlock
 
 
 logger = logging.getLogger(__name__)
@@ -48,6 +48,14 @@ async def create_thread(db: AsyncSession, data: ThreadCreate, author_id: str, au
     thread.comments_count = 1
     await db.flush()
 
+    count_result = await db.execute(
+        select(func.count(Thread.id)).where(Thread.author_id == author_id)
+        )
+    
+    thread_count = count_result.scalar() or 0
+    
+    granted = await check_and_unlock(author_id, "thread_created", thread_count)
+
     event_payload = {
         "thread_id": str(thread.id),
         "title": thread.title,
@@ -55,6 +63,7 @@ async def create_thread(db: AsyncSession, data: ThreadCreate, author_id: str, au
         "author_id": str(thread.author_id),
         "author_username": author_username,
     }
+
     outbox_event = Outbox(
         event_type="thread.created",
         aggregate_type="Thread",
@@ -63,7 +72,7 @@ async def create_thread(db: AsyncSession, data: ThreadCreate, author_id: str, au
     )
     db.add(outbox_event)
 
-    return thread
+    return thread, granted
 
 
 async def get_threads(db: AsyncSession, page: int = 1, limit: int = 20) -> dict:
@@ -123,4 +132,12 @@ async def add_comment(db: AsyncSession, thread_id, author_id, author_username: s
     await db.flush()
     await db.refresh(comment)
 
-    return comment
+    count_result = await db.execute(
+        select(func.count(Comment.id)).where(Comment.author_id == author_id)
+        )
+    
+    comment_count = count_result.scalar() or 0
+    
+    granted = await check_and_unlock(author_id, "comment_posted", comment_count)
+
+    return comment, granted

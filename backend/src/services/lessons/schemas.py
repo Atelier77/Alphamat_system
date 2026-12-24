@@ -86,3 +86,6 @@ class VerifySolutionResponse(BaseModel):
     is_correct: bool
     feedback: str
     
+class CompleteLessonResponse(BaseModel):
+    progress: LessonProgressOut
+    granted_achievements: list[dict] = []

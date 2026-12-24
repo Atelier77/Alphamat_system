@@ -5,11 +5,10 @@ from sqlalchemy.orm import selectinload
 from datetime import datetime, timezone
 import re
 from src.shared.outbox import Outbox
-from src.services.lessons.models import (
-    Course, Topic, Lesson, UserLessonProgress,
-)
+from src.services.lessons.models import (Course, Topic, Lesson, UserLessonProgress)
 from src.services.lessons.schemas import CourseCreate, LessonCreate, TopicCreate
 from src.services.ai_gateway.service import (generate_exercise as ai_generate_exercise, verify_solution as ai_verify_solution)
+from src.services.achievements.service import check_and_unlock
 
 
 _SHORT_ANSWER_RE = re.compile(r"^(не\s+знаю|не\s+понял|не\s+решал|пропуск|skip|pass|н/з|нз)\.?$", re.IGNORECASE)
@@ -50,11 +49,8 @@ async def get_lesson(db: AsyncSession, lesson_id: str) -> Lesson | None:
 
 async def complete_lesson(db: AsyncSession, user_id: str, lesson_id: str) -> UserLessonProgress:
     result = await db.execute(
-        select(UserLessonProgress).where(
-            UserLessonProgress.user_id == user_id,
-            UserLessonProgress.lesson_id == lesson_id,
+        select(UserLessonProgress).where(UserLessonProgress.user_id == user_id, UserLessonProgress.lesson_id == lesson_id)
         )
-    )
     progress = result.scalar_one_or_none()
 
     if not progress:
@@ -71,6 +67,15 @@ async def complete_lesson(db: AsyncSession, user_id: str, lesson_id: str) -> Use
 
     await db.flush()
 
+    count_result = await db.execute(
+        select(func.count(UserLessonProgress.id)).where(UserLessonProgress.user_id == user_id, UserLessonProgress.is_completed == True)
+        )
+    lesson_count = count_result.scalar() or 0
+    
+    granted = await check_and_unlock(user_id, "lesson_completed", lesson_count)
+    
+    await db.refresh(progress)
+    
     event_payload = {
         "user_id": user_id,
         "lesson_id": lesson_id,
@@ -84,7 +89,7 @@ async def complete_lesson(db: AsyncSession, user_id: str, lesson_id: str) -> Use
     )
     db.add(outbox_event)
 
-    return progress
+    return progress, granted
 
 
 async def get_completed_lesson_ids(db: AsyncSession, user_id: str) -> list[str]:
