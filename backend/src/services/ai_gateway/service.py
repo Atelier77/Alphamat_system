@@ -1,5 +1,6 @@
 import json
 import httpx
+import re
 from src.config import settings
 from src.shared.redis_client import redis_client
 
@@ -60,6 +61,34 @@ def _parse_json_response(content: str, fallback_desc: str) -> tuple[str, str]:
         return "Высшая математика", cleaned
 
 
+def _parse_verify_response(raw: str) -> dict:
+    if not raw:
+        return {"is_correct": False, "feedback": "AI не ответил. Попробуйте ещё раз."}
+
+    text = raw.strip()
+    md = re.search(r"```(?:json)?\s*(.*?)\s*```", text, re.DOTALL)
+    if md:
+        text = md.group(1).strip()
+
+    brace = re.search(r"\{.*\}", text, re.DOTALL)
+    if brace:
+        text = brace.group(0)
+
+    try:
+        data = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return {"is_correct": False, "feedback": raw[:200]}
+
+    is_correct = data.get("is_correct")
+    if is_correct is not True and is_correct != "true":
+        is_correct = False
+    else:
+        is_correct = True
+
+    feedback = str(data.get("feedback", "")).strip() or "Комментарий не получен."
+    return {"is_correct": is_correct, "feedback": feedback}
+
+
 async def generate_exercise(theory: str, difficulty: str = "medium") -> str:
     prompt = f"""Сгенерируй одно проверочное задание по теме высшей математики.
 
@@ -72,20 +101,28 @@ async def generate_exercise(theory: str, difficulty: str = "medium") -> str:
 
 
 async def verify_solution(exercise: str, user_solution: str) -> dict:
-    prompt = f"""Проверь решение студента по высшей математике.
+    prompt = f"""Ты — строгий преподаватель высшей математики. Оцени решение студента.
 
-Задача: {exercise}
-Решение студента: {user_solution}
+    ЗАДАНИЕ:
+    {exercise}
 
-Ответь СТРОГО в JSON без markdown:
-{{"is_correct": true или false, "feedback": "комментарий на русском"}}"""
+    РЕШЕНИЕ СТУДЕНТА:
+    {user_solution}
 
-    content = await _call_ollama(prompt, temperature=0.2)
-    cleaned = content.strip()
-    if cleaned.startswith("```"):
-        cleaned = cleaned.split("\n", 1)[1].rsplit("```", 1)[0].strip()
-    try:
-        return json.loads(cleaned)
-    except json.JSONDecodeError:
-        return {"is_correct": False, "feedback": f"Не удалось разобрать ответ AI: {content[:200]}"}
-    
+    КРИТЕРИИ ОЦЕНКИ (строгие):
+    1. Если решение пустое, односложное ("не знаю", "не понял", "не решал", "пропуск", короче 15 символов) → is_correct = false.
+    2. Если решение не содержит ни одной формулы, числа или рассуждения по теме → is_correct = false.
+    3. Если решение явно противоречит теории (неверная формула, неверный знак, неверный ответ) → is_correct = false.
+    4. is_correct = true ТОЛЬКО если решение содержит верный ход рассуждения ИЛИ верный числовой ответ.
+    5. Если ты НЕ УВЕРЕН в правильности → is_correct = false (презумпция неверности).
+
+    ОТВЕЧАЙ СТРОГО ОДНИМ JSON БЕЗ markdown и БЕЗ пояснений вокруг:
+    {{"is_correct": true или false, "feedback": "короткий комментарий на русском, 1-3 предложения"}}
+
+    Примеры:
+    - user_solution="не знаю" → {{"is_correct": false, "feedback": "Решение отсутствует. Попробуйте разобрать задание по шагам."}}
+    - user_solution="P(A|B)=P(AB)/P(B)" при задании про условную вероятность → {{"is_correct": true, "feedback": "Верно, это классическая формула условной вероятности."}}
+    - user_solution="ответ 5" при неверном расчёте → {{"is_correct": false, "feedback": "Числовой ответ не совпадает с корректным вычислением."}}
+    """
+    raw = await _call_ollama(prompt, temperature=0.1)
+    return _parse_verify_response(raw)

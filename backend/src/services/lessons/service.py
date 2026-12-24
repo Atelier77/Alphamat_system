@@ -3,13 +3,17 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from datetime import datetime, timezone
-
+import re
 from src.shared.outbox import Outbox
 from src.services.lessons.models import (
     Course, Topic, Lesson, UserLessonProgress,
 )
 from src.services.lessons.schemas import CourseCreate, LessonCreate, TopicCreate
 from src.services.ai_gateway.service import (generate_exercise as ai_generate_exercise, verify_solution as ai_verify_solution)
+
+
+_SHORT_ANSWER_RE = re.compile(r"^(не\s+знаю|не\s+понял|не\s+решал|пропуск|skip|pass|н/з|нз)\.?$", re.IGNORECASE)
+
 
 async def create_course(db: AsyncSession, data: CourseCreate) -> Course:
     course = Course(
@@ -108,7 +112,15 @@ async def generate_exercise(theory: str, difficulty: str) -> str:
 
 
 async def verify_solution(exercise: str, user_solution: str) -> dict:
-    result = await ai_verify_solution(exercise, user_solution)
+
+    cleaned = (user_solution or "").strip()
+    if _SHORT_ANSWER_RE.match(cleaned):
+        return {
+            "is_correct": False,
+            "feedback": "Решение слишком короткое или отсутствует. Опишите ход рассуждения.",
+        }
+    
+    result = await ai_verify_solution(exercise, cleaned)
     try:
         import json
         if isinstance(result, str):
