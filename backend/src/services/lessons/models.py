@@ -49,6 +49,6 @@ class UserLessonProgress(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
     lesson_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("lessons.id"), nullable=False)
     is_completed: Mapped[bool] = mapped_column(default=False)
-    completed_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     

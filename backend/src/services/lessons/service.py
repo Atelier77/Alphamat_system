@@ -9,8 +9,7 @@ from src.services.lessons.models import (
     Course, Topic, Lesson, UserLessonProgress,
 )
 from src.services.lessons.schemas import CourseCreate, LessonCreate, TopicCreate
-from src.services.ai_gateway.service import generate_exercise, verify_solution
-
+from src.services.ai_gateway.service import (generate_exercise as ai_generate_exercise, verify_solution as ai_verify_solution)
 
 async def create_course(db: AsyncSession, data: CourseCreate) -> Course:
     course = Course(
@@ -24,10 +23,9 @@ async def create_course(db: AsyncSession, data: CourseCreate) -> Course:
 
 
 async def list_courses(db: AsyncSession, category: str | None = None) -> list[Course]:
-    query = select(Course)
+    query = select(Course).options(selectinload(Course.topics).selectinload(Topic.lessons))
     if category:
         query = query.where(Course.category == category)
-    query = query.order_by(Course.created_at.desc())
     result = await db.execute(query)
     return result.scalars().all()
 
@@ -96,11 +94,11 @@ async def get_progress(db: AsyncSession, user_id: str, lesson_id: str) -> UserLe
 
 
 async def generate_exercise(theory: str, difficulty: str) -> str:
-    return await generate_exercise(theory, difficulty)
+    return await ai_generate_exercise(theory, difficulty)
 
 
 async def verify_solution(exercise: str, user_solution: str) -> dict:
-    result = await verify_solution(exercise, user_solution)
+    result = await ai_verify_solution(exercise, user_solution)
     try:
         import json
         if isinstance(result, str):
