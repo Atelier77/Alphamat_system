@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from uuid import UUID
 from typing import Optional
 from src.shared.database import create_db_session
@@ -36,6 +36,12 @@ async def list_courses(category: Optional[str] = None):
         return await service.list_courses(db, category)
 
 
+@router.get("/me/progress", response_model=list[UUID])
+async def get_my_progress(current_user: User = Depends(get_current_user)):
+    async with session_maker() as db:
+        return await service.get_completed_lesson_ids(db, str(current_user.id))
+
+    
 @router.get("/courses/{course_id}", response_model=CourseOut)
 async def get_course(course_id: UUID):
     async with session_maker() as db:
@@ -72,13 +78,16 @@ async def get_lesson_progress(lesson_id: UUID, current_user: User = Depends(get_
 
 
 @router.post("/{lesson_id}/exercise", response_model=ExerciseResponse)
-async def generate_exercise(lesson_id: UUID, data: ExerciseRequest, current_user: User = Depends(get_current_user)):
+async def generate_exercise(lesson_id: UUID, data: ExerciseRequest, request: Request, current_user: User = Depends(get_current_user)):
+    print(f"DEBUG AUTH HEADER: {request.headers.get('authorization')}", flush=True)
+    print(f"DEBUG USER: {current_user.id if current_user else None}", flush=True)
     async with session_maker() as db:
         lesson = await service.get_lesson(db, str(lesson_id))
         if not lesson:
             raise HTTPException(status_code=404, detail="Lesson not found")
-        
+        print(f"DEBUG: calling Ollama for lesson {lesson_id}...", flush=True)
         exercise = await service.generate_exercise(lesson.theory, data.difficulty)
+        print(f"DEBUG: Ollama returned {len(exercise)} chars", flush=True)
         return {"exercise": exercise, "lesson_id": str(lesson_id)}
 
 

@@ -3,7 +3,7 @@ import { ArrowLeft, Loader2, Sparkles, CheckCircle, BookOpen, Lock } from "lucid
 import { api } from "../api/client";
 import ExerciseModal from "./ExerciseModal";
 
-export default function LessonView({ lesson, onBack }) {
+export default function LessonView({ lesson, onBack, onCompleted }) {
   const [fullLesson, setFullLesson] = useState(null);
   const [loading, setLoading] = useState(true);
   const [exercise, setExercise] = useState(null);
@@ -51,6 +51,7 @@ export default function LessonView({ lesson, onBack }) {
     try {
       await api.post(`/lessons/${lesson.id}/complete`);
       setCompleted(true);
+      onCompleted?.(lesson.id);
     } catch (err) {
       setError(err.response?.data?.detail || "Не удалось отметить урок");
     }

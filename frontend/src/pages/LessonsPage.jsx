@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
-import { BookOpen, Loader2, Filter } from "lucide-react";
+import { BookOpen, Loader2 } from "lucide-react";
 import { api } from "../api/client";
+import { useAuthStore } from "../store/authStore";
 import CourseCard from "../components/CourseCard";
+import CourseDetail from "../components/CourseDetail";
 import LessonView from "../components/LessonView";
 
 const CATEGORIES = [
-  { id: "linear_algebra", label: "Линейная алгебра", color: "bg-blue-100 text-blue-700" },
-  { id: "math_analysis", label: "Математический анализ", color: "bg-purple-100 text-purple-700" },
-  { id: "probability", label: "Теория вероятностей", color: "bg-green-100 text-green-700" },
-  { id: "differential_equations", label: "Дифференциальные уравнения", color: "bg-orange-100 text-orange-700" },
-  { id: "discrete_math", label: "Дискретная математика", color: "bg-pink-100 text-pink-700" },
+  { id: "linear_algebra", label: "Линейная алгебра" },
+  { id: "math_analysis", label: "Математический анализ" },
+  { id: "probability", label: "Теория вероятностей" },
+  { id: "differential_equations", label: "Дифференциальные уравнения" },
+  { id: "discrete_math", label: "Дискретная математика" },
 ];
 
 export default function LessonsPage() {
@@ -17,41 +19,70 @@ export default function LessonsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedCategory, setSelectedCategory] = useState(null);
+  const [selectedCourse, setSelectedCourse] = useState(null);
   const [selectedLesson, setSelectedLesson] = useState(null);
+  const [completedIds, setCompletedIds] = useState(new Set());
+
+  const accessToken = useAuthStore((s) => s.accessToken);
 
   useEffect(() => {
     loadCourses();
-  }, []);
+    if (accessToken) loadProgress();
+  }, [accessToken]);
 
   const loadCourses = async () => {
     try {
       const res = await api.get("/lessons/courses");
       setCourses(res.data || []);
-    } catch (err) {
+    } catch {
       setError("Не удалось загрузить курсы");
     } finally {
       setLoading(false);
     }
   };
 
+  const loadProgress = async () => {
+    try {
+      const res = await api.get("/lessons/me/progress");
+      setCompletedIds(new Set((res.data || []).map(String)));
+    } catch {
+    }
+  };
+
+  const markCompleted = (lessonId) => {
+    setCompletedIds((prev) => new Set([...prev, String(lessonId)]));
+  };
+
   const filteredCourses = selectedCategory
     ? courses.filter((c) => c.category === selectedCategory)
     : courses;
-
-  if (selectedLesson) {
-    return (
-      <LessonView
-        lesson={selectedLesson}
-        onBack={() => setSelectedLesson(null)}
-      />
-    );
-  }
 
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
         <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
       </div>
+    );
+  }
+
+  if (selectedLesson) {
+    return (
+      <LessonView
+        lesson={selectedLesson}
+        onBack={() => setSelectedLesson(null)}
+        onCompleted={markCompleted}
+      />
+    );
+  }
+
+  if (selectedCourse) {
+    return (
+      <CourseDetail
+        course={selectedCourse}
+        completedIds={completedIds}
+        onBack={() => setSelectedCourse(null)}
+        onSelectLesson={setSelectedLesson}
+      />
     );
   }
 
@@ -91,9 +122,7 @@ export default function LessonsPage() {
       </div>
 
       {error && (
-        <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600">
-          {error}
-        </div>
+        <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>
       )}
 
       {filteredCourses.length === 0 ? (
@@ -109,7 +138,8 @@ export default function LessonsPage() {
             <CourseCard
               key={course.id}
               course={course}
-              onSelectLesson={setSelectedLesson}
+              completedIds={completedIds}
+              onStart={() => setSelectedCourse(course)}
             />
           ))}
         </div>

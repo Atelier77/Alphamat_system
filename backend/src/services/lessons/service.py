@@ -83,6 +83,16 @@ async def complete_lesson(db: AsyncSession, user_id: str, lesson_id: str) -> Use
     return progress
 
 
+async def get_completed_lesson_ids(db: AsyncSession, user_id: str) -> list[str]:
+    result = await db.execute(
+        select(UserLessonProgress.lesson_id).where(
+            UserLessonProgress.user_id == user_id,
+            UserLessonProgress.is_completed == True,
+        )
+    )
+    return [str(r) for r in result.scalars().all()]
+
+
 async def get_progress(db: AsyncSession, user_id: str, lesson_id: str) -> UserLessonProgress | None:
     result = await db.execute(
         select(UserLessonProgress).where(
