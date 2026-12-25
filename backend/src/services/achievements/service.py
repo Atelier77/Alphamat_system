@@ -10,6 +10,12 @@ from src.services.achievements.models import AchievementDefinition, UserAchievem
 _achievements_engine, _achievements_session_maker = create_db_session("achievements_db")
 
 
+def _to_uuid(value) -> UUID:
+    if isinstance(value, UUID):
+        return value
+    return UUID(str(value))
+
+
 ACHIEVEMENT_TRIGGERS = {
     "lesson_completed": [
         {"name": "Первые шаги", "description": "Завершите первый урок", "count": 1},
@@ -34,25 +40,28 @@ ACHIEVEMENT_TRIGGERS = {
 async def check_and_unlock(user_id: str, event_type: str, current_count: int) -> list[dict]:
     unlocked = []
     triggers = ACHIEVEMENT_TRIGGERS.get(event_type, [])
-    
+
+    user_uuid = _to_uuid(user_id)
+
     async with _achievements_session_maker() as db:
         for trigger in triggers:
             if current_count < trigger["count"]:
                 continue
             
             existing = await db.execute(
-                select(UserAchievement).join(AchievementDefinition).where(
-                    UserAchievement.user_id == UUID(user_id),
-                    AchievementDefinition.name == trigger["name"],
-                )
-            )
+                        select(UserAchievement).where(
+                            UserAchievement.user_id == user_uuid,
+                            UserAchievement.achievement_id == AchievementDefinition.id,
+                            AchievementDefinition.name == trigger["name"]
+                            )
+                        )
             if existing.scalar_one_or_none():
                 continue
             
             definition = await _get_or_create_definition(db, trigger)
             
             achievement = UserAchievement(
-                user_id=UUID(user_id),
+                user_id=user_uuid,
                 achievement_id=definition.id,
                 unlocked_at=datetime.now(timezone.utc),
             )
@@ -80,7 +89,7 @@ async def _get_or_create_definition(db: AsyncSession, trigger: dict) -> Achievem
         definition = AchievementDefinition(
             name=trigger["name"],
             description=trigger["description"],
-            trigger_event="lesson_completed",
+            trigger_event="generic",
             trigger_count=trigger["count"],
         )
         db.add(definition)

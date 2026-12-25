@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { api } from "../api/client";
 import { useAuthStore } from "../store/authStore";
+import Toast from './Toast';
 
 const CATEGORY_COLORS = {
   "Линейная алгебра": "bg-blue-100 text-blue-700",
@@ -20,8 +21,12 @@ const CATEGORY_COLORS = {
 };
 
 function formatDate(iso) {
+  if (!iso) return "";
   try {
-    return new Date(iso).toLocaleString("ru-RU", {
+    const normalized = iso.replace(/(\.\d{3})\d+/, "$1");
+    const date = new Date(normalized);
+    if (isNaN(date.getTime())) return iso;
+    return date.toLocaleString("ru-RU", {
       day: "2-digit",
       month: "short",
       year: "numeric",
@@ -39,6 +44,7 @@ export default function ThreadDetail({ thread, onBack, onCommentAdded }) {
   const [error, setError] = useState("");
   const [content, setContent] = useState("");
   const [sending, setSending] = useState(false);
+  const [toast, setToast] = useState(null);
 
   const accessToken = useAuthStore((s) => s.accessToken);
   const openModal = useAuthStore((s) => s.openModal);
@@ -68,9 +74,15 @@ export default function ThreadDetail({ thread, onBack, onCommentAdded }) {
       const res = await api.post(`/forum/threads/${thread.id}/comments`, {
         content: content.trim(),
       });
-      setComments((prev) => [...prev, res.data]);
+      const newComment = res.data.comment || res.data;
+      setComments((prev) => [...prev, newComment]);
       setContent("");
       onCommentAdded?.(thread.id);
+
+      if (res.data.granted_achievements?.length > 0) {
+        const names = res.data.granted_achievements.map(a => a.name).join(", ");
+        setToast(names);
+      }
     } catch (err) {
       setError(err.response?.data?.detail || "Не удалось отправить комментарий");
     } finally {
@@ -240,6 +252,7 @@ export default function ThreadDetail({ thread, onBack, onCommentAdded }) {
           </div>
         )}
       </div>
+      {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </div>
   );
 }
