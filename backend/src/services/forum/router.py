@@ -17,6 +17,12 @@ get_current_user = get_current_user_factory(User, auth_router_module)
 router = APIRouter(prefix="/api/forum", tags=["Forum"])
 
 
+@router.get("/me/stats", response_model=dict)
+async def get_my_stats(current_user: User = Depends(get_current_user)):
+    async with session_maker() as db:
+        return await service.get_user_stats(db, str(current_user.id))
+    
+
 @router.post("/threads", response_model=ThreadResponse, status_code=201)
 async def create_thread(data: ThreadCreate, current_user: User = Depends(get_current_user)):
     try:

@@ -6,6 +6,7 @@ import LoginModal from "./components/LoginModal";
 import ForumPage from "./pages/ForumPage";
 import LessonsPage from "./pages/LessonsPage";
 import AchievementsPage from "./pages/AchievementsPage";
+import ProfilePage from "./pages/ProfilePage";
 import { api } from "./api/client";
 import { useAuthStore } from "./store/authStore";
 
@@ -32,6 +33,7 @@ export default function App() {
             <Route path="/forum" element={<ForumPage />} />
             <Route path="/lessons" element={<LessonsPage />} />
             <Route path="/achievements" element={<AchievementsPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
           </Routes>
         </main>
         <BottomNav />

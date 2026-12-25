@@ -141,3 +141,20 @@ async def add_comment(db: AsyncSession, thread_id, author_id, author_username: s
     granted = await check_and_unlock(author_id, "comment_posted", comment_count)
 
     return comment, granted
+
+
+async def get_user_stats(db: AsyncSession, user_id: str) -> dict:
+    threads_result = await db.execute(
+        select(func.count(Thread.id)).where(Thread.author_id == user_id)
+    )
+    threads_count = threads_result.scalar() or 0
+
+    comments_result = await db.execute(
+        select(func.count(Comment.id)).where(Comment.author_id == user_id)
+    )
+    comments_count = comments_result.scalar() or 0
+
+    return {
+        "threads_count": threads_count,
+        "comments_count": comments_count,
+    }
